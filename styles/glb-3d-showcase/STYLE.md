@@ -9,6 +9,10 @@ A rigged, animated `.glb` asset sits on a dark brushed-metal plinth inside a nav
 | 8–12 s | Elevated angle frames the orbiting pods while text explains Box3 obstacle projection into readcheck. |
 | 12–16 s | Pull back to the full display as the headline closes on dual-aspect delivery. |
 
+## Asset License & Provenance
+
+`demo/assets/orbital-relay.glb` is an original sample asset created for this repository by its maintainers and is distributed under the repository's MIT license. Its embedded glTF metadata identifies only a procedural export generated with `THREE.GLTFExporter r170`; it is not sourced from any third-party model library or marketplace.
+
 ## Asset Drop-In Convention
 
 1. Put your `.glb` (glTF 2.0 binary; Draco compression supported) under `demo/assets/`.

@@ -77,7 +77,8 @@ export function computeObjectBounds(object, box = new THREE.Box3()) {
   object.updateWorldMatrix(true, true);
   box.makeEmpty();
   object.traverse((child) => {
-    if (!child.isMesh && !child.isSkinnedMesh) return;
+    // Include any renderable with geometry (Mesh, SkinnedMesh, InstancedMesh, Points, Line, Sprite).
+    if (!child.geometry && !child.isSprite) return;
     if (child.isSkinnedMesh || child.isInstancedMesh) {
       child.boundingBox = null;
       child.computeBoundingBox?.();
@@ -100,15 +101,18 @@ export function normalizeGLBModel(content, opts = {}) {
     targetHeight = null,
     anchor = "bottom", // "bottom" | "center" | "none"
     center = true,
+    // Optional precomputed source bounds (e.g. posed timeline union). Falls back to bind/current pose.
+    bounds = null,
   } = opts;
 
   content.updateMatrixWorld(true);
-  const rawBox = computeObjectBounds(content);
-  const rawSize = rawBox.getSize(new THREE.Vector3());
-  const rawCenter = rawBox.getCenter(new THREE.Vector3());
+  const rawBox = bounds && bounds.isBox3 ? bounds.clone() : computeObjectBounds(content);
+  const empty = rawBox.isEmpty();
+  const rawSize = empty ? new THREE.Vector3() : rawBox.getSize(new THREE.Vector3());
+  const rawCenter = empty ? new THREE.Vector3() : rawBox.getCenter(new THREE.Vector3());
   let scale = 1;
 
-  if (normalize) {
+  if (normalize && !empty) {
     if (fit === "height" || targetHeight !== null) {
       const goal = targetHeight !== null ? targetHeight : targetSize;
       if (rawSize.y > 1e-6) scale = goal / rawSize.y;
@@ -122,17 +126,19 @@ export function normalizeGLBModel(content, opts = {}) {
   }
 
   const offset = new THREE.Vector3();
-  if (anchor === "bottom") {
-    if (center) {
+  if (!empty) {
+    if (anchor === "bottom") {
+      if (center) {
+        offset.x = -rawCenter.x * scale;
+        offset.z = -rawCenter.z * scale;
+      }
+      offset.y = -rawBox.min.y * scale;
+    } else if (anchor === "center") {
+      offset.set(-rawCenter.x * scale, -rawCenter.y * scale, -rawCenter.z * scale);
+    } else if (center) {
       offset.x = -rawCenter.x * scale;
       offset.z = -rawCenter.z * scale;
     }
-    offset.y = -rawBox.min.y * scale;
-  } else if (anchor === "center") {
-    offset.set(-rawCenter.x * scale, -rawCenter.y * scale, -rawCenter.z * scale);
-  } else if (center) {
-    offset.x = -rawCenter.x * scale;
-    offset.z = -rawCenter.z * scale;
   }
 
   const pivot = new THREE.Group();
@@ -141,10 +147,12 @@ export function normalizeGLBModel(content, opts = {}) {
   pivot.scale.setScalar(scale);
   pivot.position.copy(offset);
 
-  const normalizedBox = new THREE.Box3(
-    rawBox.min.clone().multiplyScalar(scale).add(offset),
-    rawBox.max.clone().multiplyScalar(scale).add(offset)
-  );
+  const normalizedBox = empty
+    ? new THREE.Box3()
+    : new THREE.Box3(
+        rawBox.min.clone().multiplyScalar(scale).add(offset),
+        rawBox.max.clone().multiplyScalar(scale).add(offset)
+      );
 
   return {
     pivot,
@@ -167,11 +175,17 @@ function toLoopMode(loop) {
 }
 
 function selectClips(animations, selector) {
-  if (!animations.length) return [];
-  if (selector === "all") return animations.slice();
+  if (selector === "") {
+    throw new Error("GLB animation clip selector must not be an empty string");
+  }
+  if (typeof selector === "boolean") {
+    throw new Error(`GLB animation clip selector must not be a boolean (got ${selector})`);
+  }
   if (Array.isArray(selector)) {
     return selector.flatMap((s) => selectClips(animations, s));
   }
+  if (!animations.length) return [];
+  if (selector === "all") return animations.slice();
   if (selector === undefined || selector === null) return [animations[0]];
   if (typeof selector === "number") {
     const clip = animations[selector];
@@ -246,10 +260,13 @@ export function createAnimationSync(mixer, animations, opts = {}) {
   }
 
   function setClip(selector = clip, actionOpts = {}) {
+    // Resolve/validate selector before touching any live actions or speed/offset state,
+    // so a failed selection leaves the previous clip/pose intact.
+    const nextClips = selectClips(animations, selector);
     stopAll();
     currentSpeed = actionOpts.speed ?? speed;
     currentOffset = actionOpts.offset ?? offset;
-    activeClips = selectClips(animations, selector);
+    activeClips = nextClips;
     activeActions = activeClips.map((clipObj) => {
       const action = actionFor(clipObj);
       configureAction(action, actionOpts.loop ?? loop, { ...actionOpts, speed: currentSpeed, offset: currentOffset });
@@ -329,39 +346,24 @@ export async function loadGLB(url, opts = {}) {
     loader = pair.loader;
     ownedDracoLoader = pair.dracoLoader;
   }
-  const dracoLoader = providedDracoLoader || ownedDracoLoader;
-
   let gltf;
   try {
     gltf = await loader.loadAsync(url, onProgress);
   } catch (err) {
-    dracoLoader?.dispose?.();
+    // Only dispose the DRACOLoader we created; a caller-provided loader may be reused.
+    ownedDracoLoader?.dispose?.();
     throw new Error(`Failed to load GLB "${url}": ${err?.message || err}`);
   }
 
   const content = gltf.scene || (gltf.scenes && gltf.scenes[0]);
   if (!content) {
-    dracoLoader?.dispose?.();
+    ownedDracoLoader?.dispose?.();
     throw new Error(`GLB "${url}" did not contain a scene`);
   }
 
   if (pbr) {
     applyStudioPBR(content, { castShadow, receiveShadow, envMapIntensity, materialHook });
   }
-
-  const { pivot, metrics } = normalizeGLBModel(content, {
-    normalize,
-    fit,
-    targetSize,
-    targetWidth,
-    targetHeight,
-    anchor,
-    center,
-  });
-
-  const root = new THREE.Group();
-  root.name = name || "GLB-Model";
-  root.add(pivot);
 
   const animations = Array.isArray(gltf.animations) ? gltf.animations : [];
   const mixer = new THREE.AnimationMixer(content);
@@ -374,6 +376,44 @@ export async function loadGLB(url, opts = {}) {
     clampWhenFinished,
   });
 
+  // Sample posed world bounds deterministically across the selected clip timeline so
+  // normalization accounts for animation extents rather than the bind pose.
+  const posedBox = new THREE.Box3();
+  const sampleCount = 16;
+  const sampleSpan = Math.abs(speed) > 1e-9 ? sync.duration / Math.abs(speed) : 0;
+  if (sampleSpan > 0) {
+    for (let i = 0; i <= sampleCount; i++) {
+      sync.setTime((sampleSpan * i) / sampleCount);
+      content.updateMatrixWorld(true);
+      const sampleBox = computeObjectBounds(content, new THREE.Box3());
+      if (!sampleBox.isEmpty()) posedBox.union(sampleBox);
+    }
+  } else {
+    sync.setTime(0);
+    content.updateMatrixWorld(true);
+    const sampleBox = computeObjectBounds(content, new THREE.Box3());
+    if (!sampleBox.isEmpty()) posedBox.union(sampleBox);
+  }
+  // Return to the initial clip pose (t=0 under the existing applyTime semantics).
+  sync.setTime(0);
+  content.updateMatrixWorld(true);
+
+  const { pivot, metrics } = normalizeGLBModel(content, {
+    normalize,
+    fit,
+    targetSize,
+    targetWidth,
+    targetHeight,
+    anchor,
+    center,
+    bounds: posedBox,
+  });
+
+  const root = new THREE.Group();
+  root.name = name || "GLB-Model";
+  root.add(pivot);
+
+  let modelDisposed = false;
   const model = {
     root,
     pivot,
@@ -408,11 +448,18 @@ export async function loadGLB(url, opts = {}) {
       });
     },
     dispose() {
+      if (modelDisposed) return;
+      modelDisposed = true;
       sync.stop();
       mixer.stopAllAction();
       mixer.uncacheRoot(content);
       const disposed = new Set();
+      const disposedSkeletons = new Set();
       content.traverse((child) => {
+        if (child.isSkinnedMesh && child.skeleton && !disposedSkeletons.has(child.skeleton)) {
+          disposedSkeletons.add(child.skeleton);
+          child.skeleton.dispose?.();
+        }
         if (child.geometry && !disposed.has(child.geometry)) {
           disposed.add(child.geometry);
           child.geometry.dispose?.();
@@ -458,6 +505,7 @@ export function projectBox3ToStage(boxOrObject, camera, stage, opts = {}) {
   const near = camera.near || 0.1;
 
   camera.updateMatrixWorld(true);
+  if (camera.isPerspectiveCamera) camera.aspect = width / height;
   if (typeof camera.updateProjectionMatrix === "function") camera.updateProjectionMatrix();
 
   const min = box.min;

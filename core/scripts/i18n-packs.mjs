@@ -270,7 +270,7 @@ export const SITE_PACKS = {
   tr: {
     pill: "MIT açık kaynak · 100+ YouTube stili · API maliyeti $0",
     h1: "3D ve animasyon alanında <em>100+ ikonik YouTube kanalının</em> tarzını yalnızca kodla yeniden yaratın.",
-    desc: "Vox, Kurzgesagt, Fern ve 3Blue1Brown gibi kanalların stillerini keşfedin. 133 deterministik şablonun 33’si geliştiricilere yönelik 3D ürün lansmanları, CLI demoları ve Shorts videoları içindir. Yapay zekâyla görsel ve video üretim maliyeti $0.",
+    desc: "Vox, Kurzgesagt, Fern ve 3Blue1Brown gibi kanalların stillerini keşfedin. 133 deterministik şablonun 33’ü geliştiricilere yönelik 3D ürün lansmanları, CLI demoları ve Shorts videoları içindir. Yapay zekâyla görsel ve video üretim maliyeti $0.",
     tabAgent: "AI Ajan Kurulumu",
     tabCli: "CLI Kurulumu (skills.sh)",
     agentCmd: "Bu Skill'i kur: https://github.com/doorlessai/explainer-video ve skills/explainer-video/SKILL.md dosyasını oku",
@@ -690,7 +690,7 @@ const EXTRA_README_LOCALES = {
   tr: {
     studioLead: "3D ve animasyon alanında 100+ ikonik YouTube kanalının tarzını yalnızca kodla yeniden yaratın. Yapay zekâyla üretim maliyeti $0.",
     workflowLine: "💬 **Tek istem** → 🎨 **100+ popüler YouTube stili seçin** → 🎬 **Ses, altyazı ve 1080p MP4 hazır**",
-    studioSub: "Vox, Kurzgesagt, Fern, 3Blue1Brown, LEMMiNO ve Branch Education gibi kanallardan ilham alan stilleri keşfedin. `Three.js`, `WebGL` ve `Canvas` tabanlı **133 deterministik şablonun 33’si** geliştiricilere yönelik 3D ürün lansmanları, CLI demoları ve Shorts videoları içindir. **Claude Code**, **Codex**, **Antigravity** veya **Cursor** ile yerel olarak 1080p video oluşturun.",
+    studioSub: "Vox, Kurzgesagt, Fern, 3Blue1Brown, LEMMiNO ve Branch Education gibi kanallardan ilham alan stilleri keşfedin. `Three.js`, `WebGL` ve `Canvas` tabanlı **133 deterministik şablonun 33’ü** geliştiricilere yönelik 3D ürün lansmanları, CLI demoları ve Shorts videoları içindir. **Claude Code**, **Codex**, **Antigravity** veya **Cursor** ile yerel olarak 1080p video oluşturun.",
     watchWithSound: "▶ Sesli izle & 100+ stili canlı dene ↗",
     nav: ["Tüm Stilleri Önizle ↗", "Hızlı Başlangıç", "133 Stil", "SSS", "Yol Haritası", "Topluluk"],
     guideNav: "X’te Rehber",
