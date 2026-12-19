@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Readcheck 3D Obstacle Fixture</title>
+</head>
+<body>
+<script type="module">
+  import { ExplainerStage } from "/core/runtime/stage.js";
+
+  const overlap = new URLSearchParams(location.search).get("overlap") === "1";
+  const stage = new ExplainerStage({
+    id: "readcheck-obstacle-fixture",
+    title: "Readcheck Obstacle Fixture",
+    duration: 3,
+    fps: 10,
+    bg: "#081220",
+  });
+
+  stage.start((t, st) => {
+    const { ctx, W, H } = st;
+    ctx.fillStyle = "#081220";
+    ctx.fillRect(0, 0, W, H);
+
+    // Deterministic moving bars keep pixel variance and motion delta above thresholds.
+    for (let i = 0; i < 6; i++) {
+      const x = ((t * 190 + i * (W / 6)) % (W + 160)) - 80;
+      ctx.fillStyle = i % 2 === 0 ? "#38bdf8" : "#f59e0b";
+      ctx.globalAlpha = 0.55;
+      ctx.fillRect(x, 0, 96, H);
+    }
+    ctx.globalAlpha = 1;
+
+    if (overlap) {
+      // Covers the text below so readcheck must flag an obstacle collision.
+      st.registerObstacleRect({ x0: 200, y0: 320, x1: 900, y1: 680, label: "test-cube", padding: 0 });
+    } else {
+      st.registerObstacleRect({ x0: 1200, y0: 80, x1: 1760, y1: 560, label: "test-cube", padding: 0 });
+    }
+
+    st.drawText("Readcheck obstacle sample", 260, 500, {
+      size: 42,
+      weight: 700,
+      color: "#FFFFFF",
+      baseline: "middle",
+      role: "headline",
+    });
+  });
+</script>
+</body>
+</html>

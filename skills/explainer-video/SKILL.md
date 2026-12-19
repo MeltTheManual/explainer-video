@@ -71,6 +71,32 @@ Create `<project>/index.html` importing from `/core/runtime/stage.js`, `/core/ru
 - **Registered Typography**: Draw all primary headlines, numbers, labels, and chips via `st.drawText(...)`, `st.drawParagraph(...)`, and `st.drawChip(...)` so they are automatically projected and checked by `readcheck`.
 - **Sound Events**: Populate `events: [{ t, sfx, gain }]` using the 14 built-in procedural Foley cues (`paper_flip`, `marker`, `whoosh`, `pop`, `click`, `keystroke`, `riser`, `sub_drop`, `chime`, `radar_ping`, `data_tick`, `glitch`, `shutter`, `stamp`).
 
+#### External 3D Assets (`.glb` Drop-In Convention)
+Drop a local glTF 2.0 binary (Blender / open-source model, Draco compression supported) into your project, e.g. `./assets/model.glb`, and load it with `/core/runtime/glb-loader.js`:
+
+```js
+import { loadGLB } from "/core/runtime/glb-loader.js";
+
+const model = await loadGLB("./assets/model.glb", {
+  targetSize: 4,      // longest axis normalized to stage units
+  anchor: "bottom",   // center X/Z and rest base on y = 0
+  clip: 0,            // clip name, index, array, or "all"
+  loop: "repeat",
+});
+world.scene.add(model.root);
+
+st.start((t, stage) => {
+  model.setTime(t); // absolute-time AnimationMixer scrub (deterministic on any seek)
+  // ...update camera, render Three.js scene...
+  model.registerBounds(stage, world.camera, { label: "model.glb", padding: 10 });
+  // ...draw registered 2D text away from the projected Box3 obstacle...
+});
+```
+
+- `loadGLB` wraps `GLTFLoader` + `DRACOLoader`, auto-normalizes scale/bounding box, and applies shadow/PBR defaults (`envMapIntensity`, cast/receive shadows). Your HTML needs the standard `three` import map used by the style demos. See `styles/glb-3d-showcase/` for a complete dual-aspect template and `demo/assets/orbital-relay.glb` (keyframed + skinned animation).
+- `model.setTime(t)` resets active actions before `mixer.setTime(...)`, so scrubbing forward, backward, or frame-by-frame in headless capture always produces the same pose.
+- `model.registerBounds(stage, camera)` projects the posed mesh `Box3` into stage pixels and records a `readcheck` obstacle. Keep primary 2D labels clear of it in both 16:9 and 9:16; readcheck fails if more than 25% of a text box overlaps a registered obstacle. Use `stage.registerObstacleRect({ x0, y0, x1, y1, label })` for custom 3D obstacles.
+
 ### Step 4 · Mandatory Dual-Aspect Readcheck QA Gate
 Before rendering MP4, ALWAYS run automated visual QA (`[dual-aspect-qa.md](references/dual-aspect-qa.md)`):
 

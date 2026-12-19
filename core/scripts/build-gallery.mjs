@@ -30,11 +30,20 @@ function collectUsedThreeJsmFiles() {
   const jsmRoot = path.join(REPO_ROOT, "node_modules/three/examples/jsm");
   if (!fs.existsSync(jsmRoot)) return [];
   const used = new Set();
+  const sourceFiles = [];
   for (const dir of fs.readdirSync(stylesDir)) {
     const htmlPath = path.join(stylesDir, dir, "demo/index.html");
-    if (!fs.existsSync(htmlPath)) continue;
-    const txt = fs.readFileSync(htmlPath, "utf-8");
-    for (const m of txt.matchAll(/\/node_modules\/three\/examples\/jsm\/([^"']+)/g)) {
+    if (fs.existsSync(htmlPath)) sourceFiles.push(htmlPath);
+  }
+  const runtimeDir = path.join(REPO_ROOT, "core/runtime");
+  if (fs.existsSync(runtimeDir)) {
+    for (const file of fs.readdirSync(runtimeDir)) {
+      if (file.endsWith(".js")) sourceFiles.push(path.join(runtimeDir, file));
+    }
+  }
+  for (const srcPath of sourceFiles) {
+    const txt = fs.readFileSync(srcPath, "utf-8");
+    for (const m of txt.matchAll(/\/node_modules\/three\/examples\/jsm\/([^"']+\.js)/g)) {
       used.add(m[1]);
     }
   }
@@ -77,6 +86,16 @@ export function buildGallerySite() {
     fs.mkdirSync(path.dirname(dst), { recursive: true });
     fs.copyFileSync(src, dst);
   }
+  // Draco decoder runtime for GLB assets (decoder path is rewritten to ../vendor/jsm/libs/draco/).
+  if (jsmFiles.includes("loaders/DRACOLoader.js")) {
+    const dracoSrc = path.join(REPO_ROOT, "node_modules/three/examples/jsm/libs/draco");
+    const dracoDst = path.join(DOCS_DIR, "vendor/jsm/libs/draco");
+    fs.mkdirSync(dracoDst, { recursive: true });
+    for (const f of ["draco_decoder.js", "draco_decoder.wasm", "draco_wasm_wrapper.js"]) {
+      const src = path.join(dracoSrc, f);
+      if (fs.existsSync(src)) fs.copyFileSync(src, path.join(dracoDst, f));
+    }
+  }
 
   for (const rtName of fs.readdirSync(path.join(DOCS_DIR, "runtime"))) {
     if (!rtName.endsWith(".js")) continue;
@@ -96,10 +115,22 @@ export function buildGallerySite() {
   fs.mkdirSync(demosOut, { recursive: true });
 
   const enrichedStyles = styles.map((s) => {
-    const srcHtml = path.join(REPO_ROOT, "styles", s.id, "demo/index.html");
+    const srcDemoDir = path.join(REPO_ROOT, "styles", s.id, "demo");
+    const srcHtml = path.join(srcDemoDir, "index.html");
     const srcStyleMd = path.join(REPO_ROOT, "styles", s.id, "STYLE.md");
     const outStyleDir = path.join(demosOut, s.id);
     fs.mkdirSync(outStyleDir, { recursive: true });
+
+    // Copy local model/texture assets (e.g. .glb files in demo/assets/) alongside the demo.
+    if (fs.existsSync(srcDemoDir)) {
+      for (const ent of fs.readdirSync(srcDemoDir, { withFileTypes: true })) {
+        if (ent.name === "index.html") continue;
+        const src = path.join(srcDemoDir, ent.name);
+        const dst = path.join(outStyleDir, ent.name);
+        if (ent.isDirectory()) copyDirRecursive(src, dst);
+        else fs.copyFileSync(src, dst);
+      }
+    }
 
     if (fs.existsSync(srcHtml)) {
       let html = fs.readFileSync(srcHtml, "utf-8");
